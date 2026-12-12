@@ -11,7 +11,13 @@
 //    - borrowedBy: string แบบไม่บังคับ (ใส่ ?) มีเมื่อถูกยืม
 //
 // ผลที่ควรเห็น: npm run typecheck ไม่มี error ใน types.ts, store.ts และ test/
+export type Status = "available" | "borrowed";
+//สร้าง Type แบบ Literal Union เพื่อบังคับให้ค่าของสถานะอุปกรณ์เป็นได้แค่ "available" (ว่าง) หรือ "borrowed" (ถูกยืม) เท่านั้น
 
-export type Status = never; // TODO CP1
-
-export interface Equipment {} // TODO CP1
+export interface Equipment {
+  id: number;
+  name: string;
+  status: Status;
+  borrowedBy?: string;
+}
+//กำหนดโครงสร้างข้อมูลของอุปกรณ์แต่ละชิ้น โดย borrowedBy?: string มีเครื่องหมาย ? เพื่อระบุว่าเป็น Optional Property (จะมีค่าเฉพาะตอนที่อุปกรณ์ถูกยืมไปเท่านั้น)

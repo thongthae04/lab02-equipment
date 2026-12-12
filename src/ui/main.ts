@@ -2,13 +2,20 @@
 // main.ts ไม่มีกฎของระบบเอง ทุกปุ่มเรียกฟังก์ชันใน borrowRules.ts
 // ลำดับทุกครั้ง: event → กฎ → saveItems → render
 import type { Equipment } from "../types";
-import { loadItems } from "../data/store";
+import { loadItems, saveItems } from "../data/store";
 // CP5–CP6: import ฟังก์ชันที่ต้องใช้เพิ่ม เช่น
 // import { listAvailable, borrowItem } from "../domain/borrowRules";
 // import { saveItems } from "../data/store";
+import {
+  listAvailable,
+  borrowItem,
+  returnItem,
+  addItem,
+  removeItem,
+} from "../domain/borrowRules";
 
 // ผู้ยืมของแอปนี้
-const USER_ID = "ก้อง";
+const USER_ID = "ปราม";
 
 // ---------- หา element ----------
 // querySelector อาจได้ null และได้ type กว้าง ๆ เป็น Element
@@ -20,6 +27,10 @@ if (!(list instanceof HTMLUListElement)) throw new Error("ไม่พบ <ul id
 if (!(summary instanceof HTMLParagraphElement)) throw new Error("ไม่พบ <p id=\"summary\">");
 if (!(message instanceof HTMLParagraphElement)) throw new Error("ไม่พบ <p id=\"message\">");
 // CP6: หา #add-form (HTMLFormElement) และ #new-name (HTMLInputElement) แบบเดียวกัน
+const form = document.querySelector("#add-form");
+const nameInput = document.querySelector("#new-name");
+if (!(form instanceof HTMLFormElement)) throw new Error("ไม่พบ <form id=\"add-form\">");
+if (!(nameInput instanceof HTMLInputElement)) throw new Error("ไม่พบ <input id=\"new-name\">");
 
 // ---------- state ----------
 // ข้อมูลอยู่ที่ตัวแปรนี้ที่เดียว หน้าจอวาดจากตัวแปรนี้
@@ -39,7 +50,8 @@ const showMessage = (text: string, kind: "error" | "info" = "error"): void => {
 
 // ---------- CP5 render ----------
 const render = (current: readonly Equipment[]): void => {
-  summary.textContent = `มีอุปกรณ์ ${current.length} รายการ`;
+  const availableCount = listAvailable(current).length;
+  summary.textContent = `มีอุปกรณ์ ${current.length} รายการ · ว่าง ${availableCount}`;
 
   // CP5: วาดรายการอุปกรณ์ใน list (ต่อยอดจาก Lab 1 CP5 ที่ใช้ for...of + createElement("li"))
   // 1. list.replaceChildren() ล้างของเก่าก่อน
@@ -50,6 +62,37 @@ const render = (current: readonly Equipment[]): void => {
   //    - ทุกปุ่มใส่ dataset.id = String(item.id)
   // 3. ใช้ textContent เท่านั้น ห้ามใช้ innerHTML กับชื่ออุปกรณ์ (XSS)
   // 4. summary บอกจำนวนที่ว่างด้วย เช่น "มีอุปกรณ์ 4 รายการ · ว่าง 2" (ใช้ listAvailable)
+  list.replaceChildren();
+
+  for (const item of current) {
+    const li = document.createElement("li");
+
+    const label = document.createElement("span");
+    label.textContent =
+      item.status === "available"
+        ? `${item.name} · ว่าง`
+        : `${item.name} · ${item.borrowedBy ?? ""}ยืม`;
+
+    const actionButton = document.createElement("button");
+    actionButton.type = "button";
+    actionButton.dataset.id = String(item.id);
+    if (item.status === "available") {
+      actionButton.textContent = "ยืม";
+      actionButton.dataset.action = "borrow";
+    } else {
+      actionButton.textContent = "คืน";
+      actionButton.dataset.action = "return";
+    }
+
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.textContent = "ลบ";
+    removeButton.dataset.id = String(item.id);
+    removeButton.dataset.action = "remove";
+
+    li.append(label, actionButton, removeButton);
+    list.append(li);
+  }
 };
 
 // ---------- CP6 event ----------
@@ -57,6 +100,19 @@ const render = (current: readonly Equipment[]): void => {
 //   form.addEventListener("submit", (event) => { ... })
 //   event.preventDefault() ก่อน ไม่อย่างนั้นหน้ารีโหลดและ state หาย
 //   items = addItem(items, input.value) → saveItems(items) → render(items) → ล้างช่องกรอก
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  try {
+    items = addItem(items, nameInput.value);
+    saveItems(items);
+    render(items);
+    nameInput.value = "";
+    showMessage("");
+  } catch (err) {
+    showMessage(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
+  }
+});
+
 //
 // ปุ่มในรายการ: ผูก click ที่ list ครั้งเดียว (event delegation)
 //   const button = event.target
@@ -67,6 +123,31 @@ const render = (current: readonly Equipment[]): void => {
 // ทุก event ห่อด้วย try/catch แล้วแสดงข้อความ error บนหน้าจอ
 //   catch (err) { showMessage(err instanceof Error ? err.message : "เกิดข้อผิดพลาด") }
 // ทำสำเร็จให้ showMessage("") เพื่อซ่อนข้อความเก่า
+list.addEventListener("click", (event) => {
+  const button = event.target;
+  if (!(button instanceof HTMLButtonElement)) return;
+
+  const id = Number(button.dataset.id);
+  const action = button.dataset.action;
+
+  try {
+    if (action === "borrow") {
+      items = borrowItem(items, id, USER_ID);
+    } else if (action === "return") {
+      items = returnItem(items, id);
+    } else if (action === "remove") {
+      items = removeItem(items, id);
+    } else {
+      return;
+    }
+
+    saveItems(items);
+    render(items);
+    showMessage("");
+  } catch (err) {
+    showMessage(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
+  }
+});
 
 render(items);
 showMessage(`ยืมในชื่อ ${USER_ID}`, "info");
