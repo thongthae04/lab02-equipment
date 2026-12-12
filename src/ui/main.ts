@@ -15,7 +15,7 @@ import {
 } from "../domain/borrowRules";
 
 // ผู้ยืมของแอปนี้
-const USER_ID = "ปราม";
+const USER_ID = "ก้อง";
 
 // ---------- หา element ----------
 // querySelector อาจได้ null และได้ type กว้าง ๆ เป็น Element
